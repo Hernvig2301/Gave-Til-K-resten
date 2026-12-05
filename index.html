@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>En særlig overraskelse til dig 🎁</title>
+    <!-- Tailwind CSS til hurtig og responsiv styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js til ægte interaktiv 3D gaveæske -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Playfair Display til elegante overskrifter og Inter til læsbar brødtekst -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Brugerdefinerede skrifttyper og baggrundseffekter */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 50% 0%, #2a1829 0%, #120d16 60%, #09060c 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            color: #f8fafc;
+        }
+
+        h1, h2, .serif-font {
+            font-family: 'Playfair Display', serif;
+        }
+
+        /* Subtile svævende lyspartikler i baggrunden */
+        .bokeh {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(40px);
+            opacity: 0.35;
+            z-index: 0;
+            pointer-events: none;
+            animation: floatSlow 12s infinite ease-in-out alternate;
+        }
+
+        @keyframes floatSlow {
+            0% { transform: translateY(0px) scale(1); }
+            100% { transform: translateY(-30px) scale(1.1); }
+        }
+
+        /* 3D Gaveæske container */
+        .gift-3d-wrapper {
+            cursor: grab;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: none; /* Tillader glidende 3D-rotation på mobil uden at scrolle siden */
+        }
+
+        .gift-3d-wrapper:active {
+            cursor: grabbing;
+        }
+
+        /* Gavekortene dukker op med blød spring-effekt */
+        @keyframes revealCard {
+            0% { opacity: 0; transform: translateY(40px) scale(0.92); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .reveal-item {
+            opacity: 0;
+            animation: revealCard 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .delay-1 { animation-delay: 0.2s; }
+        .delay-2 { animation-delay: 0.45s; }
+        .delay-3 { animation-delay: 0.7s; }
+
+        /* Glassmorphism kort */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Glans-effekt på guld-detaljer */
+        .gold-gradient-text {
+            background: linear-gradient(135deg, #fde68a 0%, #f59e0b 50%, #fef3c7 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .gold-glow {
+            box-shadow: 0 0 40px rgba(245, 158, 11, 0.25);
+        }
+
+        /* Konfetti canvas ovenpå alt */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4 sm:p-6 relative">
+
+    <!-- Baggrunds-bokeh lys -->
+    <div class="bokeh w-72 h-72 bg-rose-500/30 top-10 left-10"></div>
+    <div class="bokeh w-96 h-96 bg-amber-500/20 bottom-10 right-10" style="animation-delay: -5s;"></div>
+
+    <!-- Konfetti lærred -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- HOVEDCONTAINER -->
+    <main class="relative z-10 w-full max-w-3xl mx-auto flex flex-col items-center">
+
+        <!-- STAGE 1: LUKKET GAVE (Vises fra start) -->
+        <section id="closed-stage" class="flex flex-col items-center text-center py-8 sm:py-12 transition-all duration-500">
+            <span class="inline-block px-4 py-1.5 rounded-full text-xs font-medium tracking-widest uppercase bg-amber-500/10 text-amber-300 border border-amber-500/20 mb-6">
+                En lille forsmag
+            </span>
+
+            <h1 class="text-3xl sm:text-5xl font-bold mb-4 tracking-tight text-white">
+                Der er en <span class="gold-gradient-text italic">overraskelse</span> til dig
+            </h1>
+
+            <p id="instruction-text" class="text-slate-300 text-base sm:text-lg max-w-md mb-6 font-light leading-relaxed">
+                Posten kunne ikke helt følge med i tide, så du får dine gaver digitalt først. Træk for at dreje pakken i 3D – og tryk for at åbne!
+            </p>
+
+            <!-- Interaktiv 3D Gaveæske (Three.js Canvas) -->
+            <div id="gift-3d-container" class="gift-3d-wrapper relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center" role="button" tabindex="0" aria-label="Interaktiv 3D gaveæske - tryk for at åbne">
+                <!-- Blødt lys bag 3D-æsken -->
+                <div id="box-glow" class="absolute inset-6 bg-amber-400/25 rounded-full blur-2xl transition-all duration-500 pointer-events-none"></div>
+                <canvas id="gift-3d-canvas" class="w-full h-full relative z-10"></canvas>
+            </div>
+
+            <!-- Lille status-indikator / knap under æsken -->
+            <button id="open-btn" class="mt-8 px-7 py-3 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-semibold text-sm sm:text-base shadow-lg shadow-amber-500/25 hover:from-amber-300 hover:to-amber-400 transition-all active:scale-95">
+                Tryk for at pakke op ✨
+            </button>
+        </section>
+
+        <!-- STAGE 2: ÅBNET GAVE (Skjult fra start) -->
+        <section id="opened-stage" class="hidden w-full flex-col items-center">
+            
+            <!-- Velkomstbanner -->
+            <div class="text-center mb-8 sm:mb-10 reveal-item">
+                <span class="inline-block px-4 py-1 rounded-full text-xs font-medium tracking-widest uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-3">
+                    Pakket op! 🎉
+                </span>
+                <h1 class="text-3xl sm:text-5xl font-bold text-white mb-3">
+                    Glædelig overraskelse!
+                </h1>
+                <p class="text-slate-300 text-sm sm:text-base max-w-lg mx-auto font-light">
+                    De fysiske pakker er allerede på vej med posten – her er hvad der gemmer sig indeni:
+                </p>
+            </div>
+
+            <!-- Gitter med de to gaver -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full mb-8">
+                
+                <!-- GAVE 1: Bogen "Slutspillet" af Elle Kennedy -->
+                <div class="glass-card rounded-3xl p-6 flex flex-col justify-between reveal-item delay-1 hover:border-rose-400/40 transition-colors">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-rose-300 bg-rose-500/15 px-3 py-1 rounded-full">
+                                Gave 1 • Bog
+                            </span>
+                            <span class="text-xl">📚</span>
+                        </div>
+
+                        <!-- Stiliseret bogomslag-illustration inspireret af "Slutspillet" -->
+                        <div class="w-full h-52 rounded-2xl bg-gradient-to-b from-[#d8b4e2] via-[#bae6fd] to-[#1e293b] p-4 mb-5 flex flex-col justify-between items-center text-center relative overflow-hidden shadow-inner border border-white/10">
+                            <div class="z-10">
+                                <p class="text-[10px] uppercase tracking-widest text-slate-800 font-semibold">New York Times-bestseller</p>
+                                <p class="text-lg font-bold tracking-wider text-slate-900">ELLE KENNEDY</p>
+                            </div>
+                            
+                            <!-- Ikonisk ishockey/veninde-stemning -->
+                            <div class="z-10 flex items-center gap-2 text-2xl my-1">
+                                <span>🏒</span><span>🧢</span><span>💜</span><span>🧢</span>
+                            </div>
+
+                            <div class="z-10 bg-slate-900/80 backdrop-blur-sm px-5 py-1.5 rounded-xl border border-white/10">
+                                <p class="serif-font italic text-2xl text-lime-200 font-bold">Slutspillet</p>
+                            </div>
+                        </div>
+
+                        <h2 class="text-xl sm:text-2xl font-bold text-white mb-2">
+                            Slutspillet – Elle Kennedy
+                        </h2>
+                        <p class="text-slate-300 text-sm leading-relaxed font-light">
+                            Den populære bog fra Off-Campus-serien! Perfekt til hyggelige læsestunder under tæppet.
+                        </p>
+                    </div>
+
+                    <div class="mt-5 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-amber-300/90">
+                        <span>Status: På vej til dig 🚚</span>
+                        <span class="font-medium">Hæftet udgave</span>
+                    </div>
+                </div>
+
+                <!-- GAVE 2: DENVER Frameo Digital Fotoramme -->
+                <div class="glass-card rounded-3xl p-6 flex flex-col justify-between reveal-item delay-2 hover:border-amber-400/40 transition-colors">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-amber-300 bg-amber-500/15 px-3 py-1 rounded-full">
+                                Gave 2 • Minder
+                            </span>
+                            <span class="text-xl">🖼️</span>
+                        </div>
+
+                        <!-- Stiliseret illustration af digital fotoramme + mobil -->
+                        <div class="w-full h-52 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-950 p-4 mb-5 flex items-center justify-center relative overflow-hidden border border-white/10">
+                            <!-- Selve den sorte fotoramme -->
+                            <div class="w-44 h-32 bg-black rounded-xl p-2 border-2 border-slate-700 shadow-2xl flex flex-col justify-between relative">
+                                <div class="w-full h-full rounded-lg bg-gradient-to-tr from-amber-500/30 via-rose-500/20 to-sky-500/30 flex flex-col items-center justify-center p-2 text-center">
+                                    <span class="text-2xl mb-1">📸✨</span>
+                                    <span class="text-[11px] font-medium text-white/90">Dine bedste minder</span>
+                                    <span class="text-[9px] text-amber-200/80">Sendt direkte fra mobilen</span>
+                                </div>
+                            </div>
+                            <!-- Lille svævende telefon ved siden af -->
+                            <div class="w-12 h-22 bg-slate-900 rounded-lg border border-slate-600 p-1 -ml-4 mt-8 shadow-xl flex flex-col items-center justify-center">
+                                <span class="text-xs">📱</span>
+                                <span class="text-[7px] text-emerald-400 font-semibold mt-0.5">Sendt!</span>
+                            </div>
+                        </div>
+
+                        <h2 class="text-xl sm:text-2xl font-bold text-white mb-2">
+                            Denver Frameo Fotoramme
+                        </h2>
+                        <p class="text-slate-300 text-sm leading-relaxed font-light">
+                            Digital fotoramme (PFF-725B Black), så vi kan sende billeder og små hilsner direkte ind i stuen til dig!
+                        </p>
+                    </div>
+
+                    <div class="mt-5 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-amber-300/90">
+                        <span>Status: På vej til dig 🚚</span>
+                        <span class="font-medium">Frameo Wi-Fi</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Personligt kort i bunden -->
+            <div class="glass-card rounded-3xl p-6 sm:p-8 w-full text-center reveal-item delay-3 gold-glow border-amber-500/20">
+                <p class="serif-font italic text-xl sm:text-2xl text-amber-200 mb-3">
+                    "Selvom pakkerne lige tager en lille ekstra omvej med posten, skulle du ikke snydes for at åbne dem i dag."
+                </p>
+                <p class="text-slate-300 text-sm sm:text-base font-light mb-5">
+                    Jeg glæder mig til at give dig dem rigtigt!
+                </p>
+                <div class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/5 border border-white/10 text-sm font-medium text-white">
+                    <span>Kærlig hilsen fra mig</span>
+                    <span class="text-rose-400">❤️</span>
+                </div>
+
+                <!-- Knap til at lukke pakken igen hvis man vil prøve effekten én gang til -->
+                <div class="mt-6">
+                    <button id="replay-btn" class="text-xs text-slate-400 hover:text-white underline underline-offset-4 transition-colors">
+                        Pak gaven ind igen ↺
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <script>
+        /**
+         * 1. THREE.JS 3D GAVEÆSKE OPSÆTNING
+         */
+        const container3D = document.getElementById('gift-3d-container');
+        const canvas3D = document.getElementById('gift-3d-canvas');
+        const openBtn = document.getElementById('open-btn');
+        const boxGlow = document.getElementById('box-glow');
+        const instructionText = document.getElementById('instruction-text');
+        const closedStage = document.getElementById('closed-stage');
+        const openedStage = document.getElementById('opened-stage');
+        const replayBtn = document.getElementById('replay-btn');
+
+        let clicks = 0;
+        let isOpened = false;
+
+        // Scene, Kamera og Renderer
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+        camera.position.set(0, 2.2, 5.4);
+        camera.lookAt(0, 0.1, 0);
+
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas3D, alpha: true, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        function update3DSize() {
+            const width = container3D.clientWidth || 300;
+            const height = container3D.clientHeight || 300;
+            renderer.setSize(width, height, false);
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+        }
+        update3DSize();
+        window.addEventListener('resize', update3DSize);
+
+        // Stemningsfuld belysning til 3D-gaven
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.2);
+        keyLight.position.set(4, 6, 5);
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0xfb7185, 0.8);
+        rimLight.position.set(-5, 3, -4);
+        scene.add(rimLight);
+
+        // Indvendigt gyldent lys når æsken åbnes
+        const innerPointLight = new THREE.PointLight(0xfbbf24, 0, 6);
+        innerPointLight.position.set(0, 0.3, 0);
+        scene.add(innerPointLight);
+
+        // Materialer (Dyb bordeaux/rød æske + metallisk guldbånd)
+        const boxMaterial = new THREE.MeshStandardMaterial({
+            color: 0x881337,
+            roughness: 0.35,
+            metalness: 0.1
+        });
+
+        const lidMaterial = new THREE.MeshStandardMaterial({
+            color: 0x9f1239,
+            roughness: 0.3,
+            metalness: 0.15
+        });
+
+        const ribbonMaterial = new THREE.MeshStandardMaterial({
+            color: 0xfacc15,
+            emissive: 0x713f12,
+            emissiveIntensity: 0.25,
+            roughness: 0.22,
+            metalness: 0.75
+        });
+
+        // Hovedgruppe til hele 3D-gaven
+        const giftGroup = new THREE.Group();
+        scene.add(giftGroup);
+
+        // --- ÆSKENS BUND ---
+        const baseGroup = new THREE.Group();
+        giftGroup.add(baseGroup);
+
+        const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.45, 1.8), boxMaterial);
+        boxMesh.position.y = -0.15;
+        baseGroup.add(boxMesh);
+
+        // Guldbånd omkring bunden (kryds)
+        const baseRibbonX = new THREE.Mesh(new THREE.BoxGeometry(1.83, 1.46, 0.32), ribbonMaterial);
+        baseRibbonX.position.y = -0.15;
+        baseGroup.add(baseRibbonX);
+
+        const baseRibbonZ = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.46, 1.83), ribbonMaterial);
+        baseRibbonZ.position.y = -0.15;
+        baseGroup.add(baseRibbonZ);
+
+        // Glødende kerne indeni æsken
+        const coreGlow = new THREE.Mesh(
+            new THREE.SphereGeometry(0.55, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0 })
+        );
+        coreGlow.position.y = 0.2;
+        baseGroup.add(coreGlow);
+
+        // --- ÆSKENS LÅG OG 3D SLØJFE ---
+        const lidGroup = new THREE.Group();
+        lidGroup.position.y = 0.65;
+        giftGroup.add(lidGroup);
+
+        const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.34, 1.94), lidMaterial);
+        lidGroup.add(lidMesh);
+
+        const lidRibbonX = new THREE.Mesh(new THREE.BoxGeometry(1.97, 0.36, 0.32), ribbonMaterial);
+        lidGroup.add(lidRibbonX);
+
+        const lidRibbonZ = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 1.97), ribbonMaterial);
+        lidGroup.add(lidRibbonZ);
+
+        // 3D Sløjfe på toppen af låget
+        const bowGroup = new THREE.Group();
+        bowGroup.position.y = 0.25;
+        lidGroup.add(bowGroup);
+
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), ribbonMaterial);
+        knot.scale.set(1.2, 0.85, 1.2);
+        bowGroup.add(knot);
+
+        const loopGeo = new THREE.TorusGeometry(0.28, 0.085, 14, 28);
+        for (let i = 0; i < 4; i++) {
+            const loop = new THREE.Mesh(loopGeo, ribbonMaterial);
+            const angle = (i * Math.PI) / 2 + Math.PI / 4;
+            loop.position.set(Math.cos(angle) * 0.24, 0.1, Math.sin(angle) * 0.24);
+            loop.rotation.y = -angle;
+            loop.rotation.x = Math.PI / 3.2;
+            bowGroup.add(loop);
+        }
+
+        // --- INTERAKTIV DRAG / ROTATION (Mus & Touch) ---
+        let isDragging = false;
+        let dragDistance = 0;
+        let prevPointer = { x: 0, y: 0 };
+        let targetRotY = 0.65;
+        let targetRotX = 0.12;
+        let shakeTimer = 0;
+        let openProgress = 0;
+
+        function onPointerDown(e) {
+            isDragging = true;
+            dragDistance = 0;
+            const pt = e.touches ? e.touches[0] : e;
+            prevPointer = { x: pt.clientX, y: pt.clientY };
+        }
+
+        function onPointerMove(e) {
+            if (!isDragging) return;
+            const pt = e.touches ? e.touches[0] : e;
+            const dx = pt.clientX - prevPointer.x;
+            const dy = pt.clientY - prevPointer.y;
+            dragDistance += Math.abs(dx) + Math.abs(dy);
+
+            targetRotY += dx * 0.012;
+            targetRotX = Math.max(-0.45, Math.min(0.65, targetRotX + dy * 0.01));
+            prevPointer = { x: pt.clientX, y: pt.clientY };
+        }
+
+        function onPointerUp() {
+            if (!isDragging) return;
+            isDragging = false;
+            // Hvis brugeren blot klikkede/tappede (uden at trække langt), udløs gave-interaktion
+            if (dragDistance < 10) {
+                handleGiftInteraction();
+            }
+        }
+
+        container3D.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+
+        container3D.addEventListener('touchstart', onPointerDown, { passive: true });
+        window.addEventListener('touchmove', onPointerMove, { passive: true });
+        window.addEventListener('touchend', onPointerUp);
+
+        // --- ANIMATIONS-LOOP ---
+        const clock = new THREE.Clock();
+
+        function animate3D() {
+            requestAnimationFrame(animate3D);
+            const dt = clock.getDelta();
+            const elapsed = clock.getElapsedTime();
+
+            // Blid automatisk drejning når man ikke holder på pakken
+            if (!isDragging && !isOpened) {
+                targetRotY += dt * 0.55;
+            }
+
+            // Blød interpolation af rotation
+            giftGroup.rotation.y += (targetRotY - giftGroup.rotation.y) * 0.1;
+            giftGroup.rotation.x += (targetRotX - giftGroup.rotation.x) * 0.1;
+
+            // Svævende bevægelse
+            giftGroup.position.y = Math.sin(elapsed * 2.2) * 0.08;
+
+            // Ryste-effekt ved 1. klik
+            if (shakeTimer > 0) {
+                shakeTimer -= dt;
+                const intensity = (shakeTimer / 0.5) * 0.18;
+                giftGroup.rotation.z = Math.sin(elapsed * 45) * intensity;
+                const pulseScale = 1 + Math.sin((1 - shakeTimer / 0.5) * Math.PI) * 0.12;
+                giftGroup.scale.setScalar(pulseScale);
+            } else if (!isOpened) {
+                giftGroup.rotation.z *= 0.85;
+                giftGroup.scale.lerp(new THREE.Vector3(1, 1, 1), 0.15);
+            }
+
+            // Åbnings-animation i 3D ved 2. klik
+            if (isOpened) {
+                openProgress = Math.min(1, openProgress + dt * 1.6);
+                const ease = 1 - Math.pow(1 - openProgress, 3);
+
+                // Låget flyver op og vipper bagover i 3D
+                lidGroup.position.y = 0.65 + ease * 2.6;
+                lidGroup.position.z = -ease * 1.1;
+                lidGroup.rotation.x = -ease * 0.95;
+                lidGroup.rotation.z = ease * 0.35;
+
+                // Gyldent lys strømmer ud af æsken
+                innerPointLight.intensity = ease * 4;
+                coreGlow.material.opacity = ease * 0.9;
+                coreGlow.scale.setScalar(1 + ease * 1.4);
+
+                // Hele æsken zoomer let ind mod slutningen
+                const s = 1 + ease * 0.15;
+                giftGroup.scale.setScalar(s);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start 3D-animationen med det samme
+        update3DSize();
+        animate3D();
+
+        /**
+         * 2. INTERAKTIV LOGIK TIL GAVEÅBNING OG KONFETTI
+         */
+        function handleGiftInteraction() {
+            if (isOpened) return;
+            clicks++;
+
+            // Første klik giver en spændende 3D ryste-animation som opvarmning
+            if (clicks === 1) {
+                shakeTimer = 0.55;
+                boxGlow.classList.replace('bg-amber-400/25', 'bg-amber-400/60');
+                instructionText.textContent = "Ouh, den rører på sig! Tryk én gang mere for at rive båndet op...";
+                openBtn.textContent = "Åbn helt nu! 🎁";
+                return;
+            }
+
+            // Andet klik åbner 3D-gaven helt!
+            isOpened = true;
+            openBtn.disabled = true;
+            openBtn.style.opacity = '0';
+
+            boxGlow.style.transform = 'scale(2.6)';
+            boxGlow.style.opacity = '0.9';
+
+            // Skyd guldkonfetti afsted
+            launchConfetti();
+
+            // Skift til visningen af de to gaver efter 3D-låget er fløjet af
+            setTimeout(() => {
+                closedStage.classList.add('hidden');
+                openedStage.classList.remove('hidden');
+                openedStage.classList.add('flex');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }, 850);
+        }
+
+        // Nulstil hvis man vil se 3D-animationen igen
+        function resetGift() {
+            clicks = 0;
+            isOpened = false;
+            openProgress = 0;
+            shakeTimer = 0;
+
+            openBtn.disabled = false;
+            openBtn.style.opacity = '1';
+            openBtn.textContent = "Tryk for at pakke op ✨";
+            instructionText.textContent = "Posten kunne ikke helt følge med i tide, så du får dine gaver digitalt først. Træk for at dreje pakken i 3D – og tryk for at åbne!";
+
+            // Nulstil 3D lågets position og lys
+            lidGroup.position.set(0, 0.65, 0);
+            lidGroup.rotation.set(0, 0, 0);
+            giftGroup.scale.setScalar(1);
+            innerPointLight.intensity = 0;
+            coreGlow.material.opacity = 0;
+            coreGlow.scale.setScalar(1);
+
+            boxGlow.style.transform = 'scale(1)';
+            boxGlow.style.opacity = '1';
+            boxGlow.classList.replace('bg-amber-400/60', 'bg-amber-400/25');
+
+            openedStage.classList.add('hidden');
+            openedStage.classList.remove('flex');
+            closedStage.classList.remove('hidden');
+            setTimeout(update3DSize, 50);
+        }
+
+        openBtn.addEventListener('click', handleGiftInteraction);
+        replayBtn.addEventListener('click', resetGift);
+
+        // Tastatur-understøttelse (Enter / Mellemrum)
+        container3D.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleGiftInteraction();
+            }
+        });
+
+        /**
+         * 3. LETVÆGTS KONFETTI-SYSTEM PÅ HTML5 CANVAS
+         */
+        const canvas = document.getElementById('confetti-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let animationFrameId = null;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function launchConfetti() {
+            const colors = ['#fde047', '#f59e0b', '#fb7185', '#e11d48', '#ffffff', '#38bdf8'];
+            particles = [];
+
+            for (let i = 0; i < 130; i++) {
+                particles.push({
+                    x: canvas.width / 2,
+                    y: canvas.height / 2 + 20,
+                    vx: (Math.random() - 0.5) * 18,
+                    vy: (Math.random() - 0.75) * 20,
+                    size: Math.random() * 8 + 4,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    rotation: Math.random() * 360,
+                    rotationSpeed: (Math.random() - 0.5) * 10,
+                    gravity: 0.35,
+                    drag: 0.98,
+                    opacity: 1
+                });
+            }
+
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            animateConfetti();
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            let activeParticles = 0;
+
+            for (let p of particles) {
+                p.vx *= p.drag;
+                p.vy *= p.drag;
+                p.vy += p.gravity;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.rotation += p.rotationSpeed;
+
+                if (p.y > canvas.height * 0.8) {
+                    p.opacity -= 0.02;
+                }
+
+                if (p.opacity > 0) {
+                    activeParticles++;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.opacity);
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                    ctx.restore();
+                }
+            }
+
+            if (activeParticles > 0) {
+                animationFrameId = requestAnimationFrame(animateConfetti);
+            } else {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+    </script>
+</body>
+</html>
